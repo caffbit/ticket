@@ -83,6 +83,7 @@ Commands:
   blocked [-a X] [-T X]    List active tickets with unresolved deps
   closed [--limit=N] [-a X] [-T X] List recently closed tickets (default 20, by mtime)
   show <id>                Display ticket
+  tree <id>                Show the ticket parent hierarchy
   add-note <id> [text]     Append timestamped note (or pipe via stdin)
   super <cmd> [args]       Bypass plugins, run built-in command directly
 

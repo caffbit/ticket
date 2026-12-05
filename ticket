@@ -1043,6 +1043,102 @@ cmd_unlink() {
     echo "Removed link: $id <-> $target_id"
 }
 
+cmd_tree() {
+    if [[ $# -ne 1 ]]; then
+        echo "Usage: ticket tree <id>" >&2
+        return 1
+    fi
+
+    local file target_id
+    file=$(ticket_path "$1") || return 1
+    target_id=$(basename "$file" .md)
+    awk -v target="$target_id" '
+    BEGIN { FS=": " }
+    FNR==1 {
+        if (prev_file) store()
+        id=""; status=""; title=""; parent=""; in_front=0
+        prev_file=FILENAME
+    }
+    /^---$/ { in_front = !in_front; next }
+    in_front && /^id:/ { id=$2 }
+    in_front && /^status:/ { status=$2 }
+    in_front && /^parent:/ { parent=$2 }
+    !in_front && /^# / && title == "" { title=substr($0, 3) }
+    function store() {
+        if (id != "") {
+            if (!(id in lines)) order[++count]=id
+            lines[id]=sprintf("%s [%s] - %s%s", id, status, title, (id == target ? " (selected)" : ""))
+            parents[id]=parent
+        }
+    }
+    END {
+        if (prev_file) store()
+        for (i=1; i<=count; i++) {
+            node=order[i]
+            if (!(parents[node] in lines)) parents[node]=""
+        }
+        # Break cycles for display without modifying ticket files.
+        for (i=1; i<=count; i++) {
+            node=order[i]
+            while (node != "" && !done[node] && trail[node] != i) {
+                trail[node]=i
+                previous=node
+                node=parents[node]
+            }
+            if (node != "" && !done[node] && trail[node] == i) parents[previous]=""
+            node=order[i]
+            while (node != "" && !done[node]) {
+                done[node]=1
+                node=parents[node]
+            }
+        }
+        # Show the ancestor path, its siblings, and the selected subtree.
+        root=target
+        while (root != "") {
+            visible[root]=1
+            ancestor[root]=1
+            if (parents[root] == "") break
+            root=parents[root]
+        }
+        for (i=1; i<=count; i++) {
+            node=order[i]
+            if (parents[node] != "" && ancestor[parents[node]]) visible[node]=1
+            while (node != "" && node != target) node=parents[node]
+            if (node == target) visible[order[i]]=1
+        }
+        for (i=1; i<=count; i++) {
+            node=order[i]
+            if (!visible[node] && visible[parents[node]]) hidden_children[parents[node]]++
+        }
+        for (i=1; i<=count; i++) {
+            node=order[i]
+            if (!visible[node]) continue
+            p=parents[node]
+            if (p in last_child) next_sibling[last_child[p]]=node
+            else first_child[p]=node
+            last_child[p]=node
+        }
+        node=root; depth=0; prefix[0]=""
+        while (node != "") {
+            suffix = hidden_children[node] ? sprintf(" (+%d %s)", hidden_children[node], hidden_children[node] == 1 ? "child" : "children") : ""
+            printf "%s%s%s%s\n", prefix[depth], (depth == 0 ? "" : (next_sibling[node] != "" ? "├── " : "└── ")), lines[node], suffix
+            if (first_child[node] != "") {
+                prefix[depth+1]=prefix[depth] (depth == 0 ? "" : (next_sibling[node] != "" ? "│   " : "    "))
+                depth++
+                node=first_child[node]
+            } else {
+                while (node != root && next_sibling[node] == "") {
+                    node=parents[node]
+                    depth--
+                }
+                if (node == root) break
+                node=next_sibling[node]
+            }
+        }
+    }
+    ' "$TICKETS_DIR"/*.md
+}
+
 cmd_show() {
     if [[ $# -lt 1 ]]; then
         echo "Usage: ticket show <id>" >&2
@@ -1298,6 +1394,7 @@ Commands:
   blocked [-a X] [-T X]    List active tickets with unresolved deps
   closed [--limit=N] [-a X] [-T X] List recently closed tickets (default 20, by mtime)
   show <id>                Display ticket
+  tree <id>                Show the ticket parent hierarchy
   add-note <id> [text]     Append timestamped note (or pipe via stdin)
   super <cmd> [args]       Bypass plugins, run built-in command directly
 EOF
@@ -1381,6 +1478,7 @@ case "${1:-help}" in
     blocked) shift; cmd_blocked "$@" ;;
     closed) shift; cmd_closed "$@" ;;
     show)   shift; cmd_show "$@" ;;
+    tree)   shift; cmd_tree "$@" ;;
     add-note) shift; cmd_add_note "$@" ;;
     help|--help|-h) cmd_help ;;
     *)
