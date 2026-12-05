@@ -11,6 +11,7 @@
 ### Added
 - `approved` status and `ready --approved` filtering; ready epics require all direct children to be closed
 - `tree <id>` displays the selected ticket's parent hierarchy
+- Automatically commit ticket changes from built-ins and successful plugins to an existing Git repository
 - Plugin system: executables named `tk-<cmd>` or `ticket-<cmd>` in PATH are invoked automatically
 - `super` command to bypass plugins and run built-in commands directly
 - `TICKETS_DIR` and `TK_SCRIPT` environment variables exported for plugins

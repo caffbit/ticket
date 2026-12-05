@@ -101,6 +101,62 @@ ensure_dir() {
     mkdir -p "$TICKETS_DIR"
 }
 
+# Fingerprint ticket contents to detect changes made by a command
+_tickets_fingerprint() {
+    [[ -d "${TICKETS_DIR:-}" ]] || return 0
+
+    find "$TICKETS_DIR/" -type f -print 2>/dev/null \
+        | LC_ALL=C sort \
+        | while IFS= read -r file; do
+            printf '%s ' "${file#"$TICKETS_DIR/"}"
+            cksum "$file"
+        done
+}
+
+# Commit ticket changes only when an existing repository is available
+_commit_ticket_changes() {
+    local command_name="$1"
+    [[ -d "${TICKETS_DIR:-}" ]] || return 0
+
+    local tickets_abs repo_root pathspec
+    tickets_abs=$(cd "$TICKETS_DIR" && pwd -P)
+
+    if ! repo_root=$(git -C "$tickets_abs" rev-parse --show-toplevel 2>/dev/null); then
+        echo "Error: cannot commit ticket changes: '$tickets_abs' is not inside a git repository; ticket changes remain on disk" >&2
+        return 1
+    fi
+
+    if [[ "$tickets_abs" == "$repo_root" ]]; then
+        pathspec="."
+    elif [[ "$tickets_abs" == "$repo_root/"* ]]; then
+        pathspec="${tickets_abs#"$repo_root/"}"
+    else
+        echo "Error: tickets directory is outside git repository '$repo_root'" >&2
+        return 1
+    fi
+
+    git -C "$repo_root" add -f -- "$pathspec"
+
+    local staged
+    staged=$(git -C "$repo_root" diff --cached --name-only -- "$pathspec")
+    [[ -n "$staged" ]] || return 0
+
+    # Compare command snapshots rather than the index: it may contain older changes.
+    local ids
+    ids=$(awk '
+        FILENAME == ARGV[1] { before[$1] = $0; next }
+        { after[$1] = $0 }
+        END {
+            for (file in before) if (!(file in after) || before[file] != after[file]) changed[file] = 1
+            for (file in after) if (!(file in before) || before[file] != after[file]) changed[file] = 1
+            for (file in changed) if (file ~ /^[^/[:space:]]+\.md$/) {
+                sub(/\.md$/, "", file); print file
+            }
+        }
+    ' <(printf '%s\n' "$2") <(printf '%s\n' "$3") | LC_ALL=C sort | paste -sd ' ' -)
+    git -C "$repo_root" commit -q -m "tk: $command_name${ids:+ $ids}"
+}
+
 # Get ticket file path (supports partial ID matching)
 ticket_path() {
     local id="$1"
@@ -1418,6 +1474,7 @@ env vars; use '\$TK_SCRIPT super <cmd>' to call built-ins.
 Plugin descriptions: comment '# tk-plugin: text' or --tk-describe flag
 
 Tickets stored as markdown files in .tickets/
+Ticket changes are automatically committed to an existing git repository (never initialized automatically)
 Supports partial ID matching (e.g., '$cmd show 5c4' matches 'nw-5c46')
 EOF
 }
@@ -1451,8 +1508,21 @@ if [[ $_tk_super -eq 0 && -n "${1:-}" && "${1:-}" != "help" && "${1:-}" != "--he
                 export TICKETS_DIR
             fi
             export TK_SCRIPT="$(cd "$(dirname "$0")" && pwd)/$(basename "$0")"
+            _command_name="$1"
+            _before_fingerprint=$(_tickets_fingerprint)
             shift
-            exec "$_plugin" "$@"
+            if "$_plugin" "$@"; then
+                if [[ -z "${TICKETS_DIR:-}" && -d .tickets ]]; then
+                    TICKETS_DIR=".tickets"
+                fi
+                _after_fingerprint=$(_tickets_fingerprint)
+                if [[ "$_before_fingerprint" != "$_after_fingerprint" ]]; then
+                    _commit_ticket_changes "$_command_name" "$_before_fingerprint" "$_after_fingerprint"
+                fi
+                exit 0
+            else
+                exit $?
+            fi
         fi
     done
 fi
@@ -1464,6 +1534,8 @@ case "${1:-help}" in
 esac
 
 # Built-in commands
+_command_name="${1:-help}"
+_before_fingerprint=$(_tickets_fingerprint)
 case "${1:-help}" in
     create) shift; cmd_create "$@" ;;
     start)  shift; cmd_start "$@" ;;
@@ -1487,3 +1559,8 @@ case "${1:-help}" in
         exit 1
         ;;
 esac
+
+_after_fingerprint=$(_tickets_fingerprint)
+if [[ "$_before_fingerprint" != "$_after_fingerprint" ]]; then
+    _commit_ticket_changes "$_command_name" "$_before_fingerprint" "$_after_fingerprint"
+fi

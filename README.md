@@ -102,6 +102,12 @@ Supports partial ID matching (e.g., 'tk show 5c4' matches 'nw-5c46')
 `ready` excludes epics with unclosed direct children. Use `status <id> approved`
 to confirm requirements, then `ready --approved` to list approved, unblocked work.
 
+Ticket changes are automatically committed to the existing Git repository containing
+the tickets, including changes made by successful plugins. No repository is created
+automatically: run `git init` first. Outside a repository, changes remain on disk
+but the command reports an error. Use a dedicated ticket repository to keep these
+commits separate from project changes; commits include all staged changes in that repository.
+
 ## Plugins
 
 Executables named `tk-<cmd>` or `ticket-<cmd>` in your PATH are invoked automatically. This allows you to add custom commands or override built-in ones.
