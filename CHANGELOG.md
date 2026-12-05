@@ -9,6 +9,7 @@
 - Partial ticket ID lookup now follows symlinked ticket directories
 
 ### Added
+- `approved` status and `ready --approved` filtering; ready epics require all direct children to be closed
 - Plugin system: executables named `tk-<cmd>` or `ticket-<cmd>` in PATH are invoked automatically
 - `super` command to bypass plugins and run built-in commands directly
 - `TICKETS_DIR` and `TK_SCRIPT` environment variables exported for plugins

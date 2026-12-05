@@ -70,7 +70,7 @@ Commands:
   start <id>               Set status to in_progress
   close <id>               Set status to closed
   reopen <id>              Set status to open
-  status <id> <status>     Update status (open|in_progress|closed)
+  status <id> <status>     Update status (open|approved|in_progress|closed)
   dep <id> <dep-id>        Add dependency (id depends on dep-id)
   dep tree [--full] <id>   Show dependency tree (--full disables dedup)
   dep cycle                Find dependency cycles in open tickets
@@ -78,8 +78,9 @@ Commands:
   link <id> <id> [id...]   Link tickets together (symmetric)
   unlink <id> <target-id>  Remove link between tickets
   ls|list [--status=X] [-a X] [-T X]   List tickets
-  ready [-a X] [-T X]      List open/in-progress tickets with deps resolved
-  blocked [-a X] [-T X]    List open/in-progress tickets with unresolved deps
+  ready [--approved] [-a X] [-T X] List active tickets with deps resolved
+    --approved            Only list approved tickets (requirements confirmed)
+  blocked [-a X] [-T X]    List active tickets with unresolved deps
   closed [--limit=N] [-a X] [-T X] List recently closed tickets (default 20, by mtime)
   show <id>                Display ticket
   add-note <id> [text]     Append timestamped note (or pipe via stdin)
@@ -96,6 +97,9 @@ Supports partial ID matching (e.g., 'tk show 5c4' matches 'nw-5c46')
 ```
 
 `edit` supports partial IDs in symlinked ticket directories.
+
+`ready` excludes epics with unclosed direct children. Use `status <id> approved`
+to confirm requirements, then `ready --approved` to list approved, unblocked work.
 
 ## Plugins
 
