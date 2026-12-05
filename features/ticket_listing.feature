@@ -45,7 +45,21 @@ Feature: Ticket Listing
 
   Scenario: List with no tickets returns nothing
     When I run "ticket ls"
-    Then the output should be empty
+    Then the command should succeed
+    And the output should be empty
+
+  Scenario Outline: List parent hierarchy
+    Given a ticket exists with ID "tree-0002" and title "Parent"
+    And a ticket exists with ID "tree-0001" and title "Child" with parent "tree-0002"
+    When I run "ticket <command> --tree"
+    Then the command should succeed
+    And the output line 1 should contain "tree-0002"
+    And the output line 2 should contain "└── tree-0001"
+
+    Examples:
+      | command |
+      | ls      |
+      | list    |
 
   Scenario: Ready shows tickets with no deps and with closed deps
     Given a ticket exists with ID "ready-001" and title "Ready ticket"

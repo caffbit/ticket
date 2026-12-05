@@ -1,11 +1,12 @@
 #!/usr/bin/env bash
-# tk-plugin: List tickets with optional filters
-# tk-plugin-version: 1.0.0
+# tk-plugin: List tickets with optional filters and --tree hierarchy
+# tk-plugin-version: 1.1.0
 set -euo pipefail
 
-status_filter="" assignee_filter="" tag_filter=""
+status_filter="" assignee_filter="" tag_filter="" tree=0
 while [[ $# -gt 0 ]]; do
     case "$1" in
+        --tree) tree=1; shift ;;
         --status=*) status_filter="${1#--status=}"; shift ;;
         -a) assignee_filter="$2"; shift 2 ;;
         --assignee=*) assignee_filter="${1#--assignee=}"; shift ;;
@@ -15,15 +16,22 @@ while [[ $# -gt 0 ]]; do
     esac
 done
 
-awk -v status_filter="$status_filter" -v assignee_filter="$assignee_filter" -v tag_filter="$tag_filter" '
+# Avoid passing an unmatched glob to awk for an empty directory.
+shopt -s nullglob
+files=("$TICKETS_DIR"/*.md)
+[[ ${#files[@]} -gt 0 ]] || exit 0
+
+awk -v tree="$tree" -v status_filter="$status_filter" -v assignee_filter="$assignee_filter" -v tag_filter="$tag_filter" '
 BEGIN { FS=": "; in_front=0 }
 FNR==1 {
     if (prev_file) emit()
-    id=""; status=""; title=""; deps=""; assignee=""; tags=""; in_front=0
+    id=""; status=""; title=""; deps=""; assignee=""; tags=""; created=""; parent=""; in_front=0
     prev_file=FILENAME
 }
 /^---$/ { in_front = !in_front; next }
 in_front && /^id:/ { id = $2 }
+in_front && /^created:/ { created = $2 }
+in_front && /^parent:/ { parent = $2 }
 in_front && /^status:/ { status = $2 }
 in_front && /^assignee:/ { assignee = $2 }
 in_front && /^tags:/ { tags = $2; gsub(/[\[\] ]/, "", tags) }
@@ -32,7 +40,10 @@ in_front && /^deps:/ {
     gsub(/[\[\] ]/, "", deps)
 }
 !in_front && /^# / && title == "" { title = substr($0, 3) }
-END { if (prev_file) emit() }
+END {
+    if (prev_file) emit()
+    if (tree) render_tree()
+}
 function has_tag(tags_str, tag,    i, n, arr) {
     n = split(tags_str, arr, ",")
     for (i = 1; i <= n; i++) if (arr[i] == tag) return 1
@@ -43,7 +54,68 @@ function emit() {
         deps_display = (deps != "") ? "[" deps "]" : "[]"
         gsub(/,/, ", ", deps_display)
         dep_str = (deps_display != "[]") ? " <- " deps_display : ""
-        printf "%-8s [%s] - %s%s\n", id, status, title, dep_str
+        if (tree) {
+            if (!(id in lines)) order[++count] = id
+            lines[id] = sprintf("%-8s [%s] - %s%s", id, status, title, dep_str)
+            parents[id] = parent
+        } else {
+            printf "%s\t%-8s [%s] - %s%s\n", created, id, status, title, dep_str
+        }
     }
 }
-' "$TICKETS_DIR"/*.md 2>/dev/null
+function render_tree(    i, node, previous, p, depth, prefix) {
+    # Missing or filtered-out parents become roots. Only parent, never deps,
+    # determines placement. Input filename order orders roots and siblings.
+    for (i = 1; i <= count; i++) {
+        node = order[i]
+        if (!(parents[node] in lines)) parents[node] = ""
+    }
+    # Break one edge per cycle before building adjacency lists. Iterative
+    # walks keep malformed cycles and deeply nested hierarchies safe.
+    for (i = 1; i <= count; i++) {
+        node = order[i]
+        while (node != "" && !done[node] && trail[node] != i) {
+            trail[node] = i
+            previous = node
+            node = parents[node]
+        }
+        if (node != "" && !done[node] && trail[node] == i)
+            parents[previous] = ""
+        node = order[i]
+        while (node != "" && !done[node]) {
+            done[node] = 1
+            node = parents[node]
+        }
+    }
+    for (i = 1; i <= count; i++) {
+        node = order[i]
+        p = parents[node]
+        if (p in last_child) next_sibling[last_child[p]] = node
+        else first_child[p] = node
+        last_child[p] = node
+    }
+    depth = 0
+    prefix[0] = ""
+    node = first_child[""]
+    while (node != "") {
+        printf "%s%s%s\n", prefix[depth], (depth == 0 ? "" : (next_sibling[node] != "" ? "├── " : "└── ")), lines[node]
+        if (first_child[node] != "") {
+            prefix[depth + 1] = prefix[depth] (depth == 0 ? "" : (next_sibling[node] != "" ? "│   " : "    "))
+            depth++
+            node = first_child[node]
+        } else {
+            while (node != "" && next_sibling[node] == "") {
+                node = parents[node]
+                depth--
+            }
+            if (node != "") node = next_sibling[node]
+        }
+    }
+}
+' "${files[@]}" | {
+    if [[ "$tree" -eq 1 ]]; then
+        cat
+    else
+        LC_ALL=C sort -t $'\t' -k1,1 | cut -f2-
+    fi
+}

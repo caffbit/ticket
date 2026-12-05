@@ -22,6 +22,7 @@
 
 ### Plugins
 - ticket-edit 1.0.1: Fixed partial ID lookup in symlinked ticket directories and empty-match counting
+- ticket-ls 1.1.0: Added --tree parent hierarchy, creation-time sorting for flat lists, and successful empty-directory handling (also available as ticket-list)
 - ticket-edit 1.0.0: Open ticket in $EDITOR (extracted from core)
 - ticket-ls 1.0.0: List tickets with optional filters (extracted from core); `ticket-list` symlink for alias
 - ticket-query 1.0.0: Output tickets as JSON, optionally filtered with jq (extracted from core)

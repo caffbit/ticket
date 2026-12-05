@@ -77,7 +77,7 @@ Commands:
   undep <id> <dep-id>      Remove dependency
   link <id> <id> [id...]   Link tickets together (symmetric)
   unlink <id> <target-id>  Remove link between tickets
-  ls|list [--status=X] [-a X] [-T X]   List tickets
+  ls|list [--tree] [--status=X] [-a X] [-T X]   List tickets
   ready [--approved] [-a X] [-T X] List active tickets with deps resolved
     --approved            Only list approved tickets (requirements confirmed)
   blocked [-a X] [-T X]    List active tickets with unresolved deps
@@ -89,13 +89,18 @@ Commands:
 
 Bundled plugins (ticket-extras):
   edit <id>                Open ticket in $EDITOR
-  ls|list [--status=X] [-a X] [-T X]   List tickets
+  ls|list [--tree] [--status=X] [-a X] [-T X]   List tickets
   query [jq-filter]        Output tickets as JSON, optionally filtered (requires jq)
   migrate-beads            Import tickets from .beads/issues.jsonl (requires jq)
 
 Searches parent directories for .tickets/ (override with TICKETS_DIR env var)
 Supports partial ID matching (e.g., 'tk show 5c4' matches 'nw-5c46')
 ```
+
+`ls` / `list` sorts flat listings by creation time (oldest first). Use `--tree`
+to display the parent hierarchy instead; roots and siblings follow filename order.
+Filtered-out or missing parents make their children roots. Empty directories return
+no output successfully.
 
 `edit` supports partial IDs in symlinked ticket directories.
 
