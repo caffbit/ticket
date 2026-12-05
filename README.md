@@ -131,6 +131,13 @@ tk hello        # runs tk-hello
 tk help         # lists it under "Plugins"
 ```
 
+**Factory plugin** (`ticket-factory`, requires tmux, wt, pi):
+```bash
+tk factory        # process 1 approved ticket
+tk factory -c 3   # process up to 3 concurrently (--concurrency 3)
+```
+For each approved ready ticket it starts a tmux session `factory-<id>`, creates a worktree with `wt switch --create`, and runs `pi -p "/implement <id>"`.
+
 **Plugin descriptions** (shown in `tk help`):
 - Scripts: comment `# tk-plugin: description` in first 10 lines
 - Binaries: `--tk-describe` flag outputs `tk-plugin: description`

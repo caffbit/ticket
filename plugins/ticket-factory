@@ -1,0 +1,117 @@
+#!/usr/bin/env bash
+# tk-plugin: Run approved tickets concurrently in tmux sessions with wt and pi
+# tk-plugin-version: 1.0.0
+set -euo pipefail
+
+usage() {
+    cat << 'EOF'
+Usage: tk factory [-c <N>]
+
+Run approved tickets concurrently in tmux sessions with wt and pi.
+
+Options:
+  -c, --concurrency <N>   Number of concurrent tickets to process (default: 1)
+  -h, --help              Show this help message
+
+Workflow:
+  1. Retrieve approved tickets via tk-ready --approved
+  2. Create a tmux session for each ticket (factory-<id>)
+  3. Create a git worktree using wt
+  4. Run 'pi -p "/implement <id>"' non-interactively
+EOF
+    exit 0
+}
+
+# Preconditions
+if ! command -v tmux &>/dev/null; then
+    echo "Error: tmux is required but not installed" >&2
+    exit 1
+fi
+
+if ! command -v wt &>/dev/null; then
+    echo "Error: wt is required but not installed" >&2
+    exit 1
+fi
+
+if ! command -v pi &>/dev/null; then
+    echo "Error: pi is required but not installed" >&2
+    exit 1
+fi
+
+# Parse concurrency argument
+concurrency=1
+
+while [[ $# -gt 0 ]]; do
+    case "$1" in
+        -c|--concurrency)
+            [[ $# -ge 2 ]] || { echo "Error: $1 requires an argument" >&2; exit 1; }
+            concurrency="$2"
+            shift 2
+            ;;
+        --concurrency=*)
+            concurrency="${1#*=}"
+            shift
+            ;;
+        -h|--help)
+            usage
+            ;;
+        *)
+            echo "Error: unknown option or argument '$1'" >&2
+            exit 1
+            ;;
+    esac
+done
+
+if ! [[ "$concurrency" =~ ^[1-9][0-9]*$ ]]; then
+    echo "Error: concurrency must be a positive integer, got '$concurrency'" >&2
+    exit 1
+fi
+
+# Step 1: tk-ready --approved (stop if unavailable or failing)
+command -v tk-ready &>/dev/null || { echo "Error: tk-ready not found in PATH" >&2; exit 1; }
+ticket_output=$(tk-ready --approved)
+
+if [[ -z "$ticket_output" ]]; then
+    echo "No approved tickets found."
+    exit 0
+fi
+
+# Extract ticket IDs (first column of ready output)
+mapfile -t ticket_ids < <(echo "$ticket_output" | awk '{print $1}' | grep -v '^$')
+
+if [[ ${#ticket_ids[@]} -eq 0 ]]; then
+    echo "No approved tickets found."
+    exit 0
+fi
+
+total_tickets=${#ticket_ids[@]}
+to_process=$(( total_tickets < concurrency ? total_tickets : concurrency ))
+
+echo "Found $total_tickets approved ticket(s). Starting $to_process concurrent worker(s)..."
+
+repo_root=$(git rev-parse --show-toplevel 2>/dev/null || pwd)
+
+started=0
+for (( i=0; i<to_process; i++ )); do
+    id="${ticket_ids[i]}"
+    session_name="factory-$id"
+
+    if tmux has-session -t "$session_name" 2>/dev/null; then
+        echo "Session '$session_name' already exists, skipping ticket $id"
+        continue
+    fi
+
+    # Step 2: Create tmux session
+    tmux new-session -d -s "$session_name" -c "$repo_root"
+
+    # Step 3 & 4: Execute wt to create worktree and call pi -p /implement <id>
+    cmd="wt switch --create \"$id\" -x pi -- -p \"/implement $id\""
+
+    tmux send-keys -t "$session_name" "$cmd" C-m
+
+    echo "Started session '$session_name' for ticket $id"
+    echo "  Attach with: tmux attach -t $session_name"
+    started=$((started + 1))
+done
+
+echo "Done. Started $started session(s)."
