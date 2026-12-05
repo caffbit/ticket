@@ -113,9 +113,9 @@ ticket_path() {
         return 0
     fi
 
-    # Try partial match (anywhere in filename)
+    # Try partial match (anywhere in filename); trailing slash follows a symlinked tickets directory
     local matches
-    matches=$(find "$TICKETS_DIR" -maxdepth 1 -name "*${id}*.md" 2>/dev/null | head -2)
+    matches=$(find "$TICKETS_DIR/" -maxdepth 1 -name "*${id}*.md" 2>/dev/null | head -2)
     local count
     count=$(echo "$matches" | _grep -c . || true)
 
