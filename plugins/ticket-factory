@@ -1,13 +1,13 @@
 #!/usr/bin/env bash
 # tk-plugin: Run approved tickets concurrently in tmux sessions with wt and pi
-# tk-plugin-version: 1.0.3
+# tk-plugin-version: 1.0.6
 set -euo pipefail
 
 usage() {
     cat << 'EOF'
-Usage: tk factory [-b <N>] [-m <MODEL>] [-t <LEVEL>]
+Usage: tk factory [-b <N>] [-m <MODEL>] [-t <LEVEL>] [<id>]
 
-Run approved tickets concurrently in tmux sessions with wt and pi.
+Run approved tickets, or a specified ticket, in tmux sessions with wt and pi.
 
 Options:
   -b, --batch <N>         Number of tickets to process concurrently (default: 1)
@@ -15,11 +15,14 @@ Options:
   -t, --thinking <LEVEL>  Pi thinking level (off|minimal|low|medium|high|xhigh|max)
   -h, --help              Show this help message
 
+Arguments:
+  <id>                    Run this ticket directly, without requiring approval
+
 Workflow:
-  1. Retrieve approved tickets via tk ready --approved
+  1. Retrieve approved tickets via tk ready --approved (unless <id> is supplied)
   2. Create a tmux session for each ticket (factory-<id>)
   3. Create a git worktree using wt
-  4. Run 'pi -p "/implement <id>"' non-interactively
+  4. Run Pi non-interactively with '/implement <id>' and show an elapsed-time heartbeat when attached
 EOF
     exit 0
 }
@@ -42,8 +45,9 @@ fi
 
 # Parse arguments
 batch=1
-model=""
-thinking=""
+model="openai-codex/gpt-5.6-terra"
+thinking="medium"
+requested_id=""
 
 while [[ $# -gt 0 ]]; do
     case "$1" in
@@ -77,9 +81,26 @@ while [[ $# -gt 0 ]]; do
         -h|--help)
             usage
             ;;
-        *)
-            echo "Error: unknown option or argument '$1'" >&2
+        --)
+            shift
+            if [[ $# -ne 1 || -n "$requested_id" ]]; then
+                echo "Error: factory accepts at most one ticket ID" >&2
+                exit 1
+            fi
+            requested_id="$1"
+            shift
+            ;;
+        -*)
+            echo "Error: unknown option '$1'" >&2
             exit 1
+            ;;
+        *)
+            if [[ -n "$requested_id" ]]; then
+                echo "Error: factory accepts at most one ticket ID" >&2
+                exit 1
+            fi
+            requested_id="$1"
+            shift
             ;;
     esac
 done
@@ -94,27 +115,35 @@ if [[ -n "$thinking" && ! "$thinking" =~ ^(off|minimal|low|medium|high|xhigh|max
     exit 1
 fi
 
-# Step 1: tk ready --approved (stop if unavailable or failing)
-command -v tk ready &>/dev/null || { echo "Error: tk ready not found in PATH" >&2; exit 1; }
-ticket_output=$(tk ready --approved)
+# Step 1: use the specified ticket, or retrieve approved tickets.
+if [[ -n "$requested_id" ]]; then
+    ticket_ids=("$requested_id")
+else
+    command -v tk &>/dev/null || { echo "Error: tk not found in PATH" >&2; exit 1; }
+    ticket_output=$(tk ready --approved)
 
-if [[ -z "$ticket_output" ]]; then
-    echo "No approved tickets found."
-    exit 0
-fi
+    if [[ -z "$ticket_output" ]]; then
+        echo "No approved tickets found."
+        exit 0
+    fi
 
-# Extract ticket IDs (first column of ready output)
-mapfile -t ticket_ids < <(echo "$ticket_output" | awk '{print $1}' | grep -v '^$')
+    # Extract ticket IDs (first column of ready output)
+    mapfile -t ticket_ids < <(echo "$ticket_output" | awk '{print $1}' | grep -v '^$')
 
-if [[ ${#ticket_ids[@]} -eq 0 ]]; then
-    echo "No approved tickets found."
-    exit 0
+    if [[ ${#ticket_ids[@]} -eq 0 ]]; then
+        echo "No approved tickets found."
+        exit 0
+    fi
 fi
 
 total_tickets=${#ticket_ids[@]}
 to_process=$(( total_tickets < batch ? total_tickets : batch ))
 
-echo "Found $total_tickets approved ticket(s). Starting $to_process concurrent worker(s)..."
+if [[ -n "$requested_id" ]]; then
+    echo "Starting specified ticket $requested_id..."
+else
+    echo "Found $total_tickets approved ticket(s). Starting $to_process concurrent worker(s)..."
+fi
 
 repo_root=$(git rev-parse --show-toplevel 2>/dev/null || pwd)
 
@@ -131,13 +160,35 @@ for (( i=0; i<to_process; i++ )); do
     # Step 2: Create tmux session
     tmux new-session -d -s "$session_name" -c "$repo_root"
 
-    # Step 3 & 4: Execute wt to create worktree and call pi -p /implement <id>
+    # Step 3 & 4: Execute wt to create the worktree and run Pi one-shot.
+    # A failed Pi run marks its ticket blocked; its original exit status is retained.
     pi_args=(-e 'npm:@dietrichgebert/ponytail')
     [[ -n "$model" ]] && pi_args+=(--model "$model")
     [[ -n "$thinking" ]] && pi_args+=(--thinking "$thinking")
     pi_args+=(-p "/implement $id")
     printf -v quoted_pi_args ' %q' "${pi_args[@]}"
-    cmd="wt switch --create $(printf '%q' "$id") -x pi --$quoted_pi_args"
+    pi_runner="pi$quoted_pi_args &
+pi_pid=\$!
+elapsed=0
+while kill -0 \"\$pi_pid\" 2>/dev/null; do
+    sleep 1
+    ((elapsed += 1))
+    if ((elapsed % 15 == 0)) && kill -0 \"\$pi_pid\" 2>/dev/null; then
+        printf '[factory] Pi still running (%ss)\\n' \"\$elapsed\" >&2
+    fi
+done
+if wait \"\$pi_pid\"; then
+    exit 0
+else
+    pi_status=\$?
+fi
+printf '[factory] Pi failed (exit %s); marking %s as blocked\\n' "\$pi_status" $(printf '%q' "$id") >&2
+if ! $(printf '%q' "$TK_SCRIPT") super status $(printf '%q' "$id") blocked; then
+    printf '[factory] Failed to mark %s as blocked\\n' $(printf '%q' "$id") >&2
+fi
+exit "\$pi_status""
+    printf -v quoted_pi_runner '%q' "$pi_runner"
+    cmd="wt switch --create $(printf '%q' "$id") -x bash -- -c $quoted_pi_runner"
 
     tmux send-keys -t "$session_name" "$cmd" C-m
 

@@ -290,7 +290,7 @@ cmd_create() {
 }
 
 # Valid statuses
-VALID_STATUSES="open approved in_progress closed"
+VALID_STATUSES="open approved in_progress blocked closed"
 
 validate_status() {
     local status="$1"
@@ -1438,7 +1438,7 @@ Commands:
   start <id>               Set status to in_progress
   close <id>               Set status to closed
   reopen <id>              Set status to open
-  status <id> <status>     Update status (open|approved|in_progress|closed)
+  status <id> <status>     Update status (open|approved|in_progress|blocked|closed)
   dep <id> <dep-id>        Add dependency (id depends on dep-id)
   dep tree [--full] <id>   Show dependency tree (--full disables dedup)
   dep cycle                Find dependency cycles in open tickets

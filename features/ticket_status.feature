@@ -26,6 +26,12 @@ Feature: Ticket Status Management
     And the output should be "Updated test-0001 -> open"
     And ticket "test-0001" should have field "status" with value "open"
 
+  Scenario: Set status to blocked
+    When I run "ticket status test-0001 blocked"
+    Then the command should succeed
+    And the output should be "Updated test-0001 -> blocked"
+    And ticket "test-0001" should have field "status" with value "blocked"
+
   Scenario: Start command sets status to in_progress
     When I run "ticket start test-0001"
     Then the command should succeed
@@ -49,7 +55,7 @@ Feature: Ticket Status Management
     When I run "ticket status test-0001 invalid"
     Then the command should fail
     And the output should contain "Error: invalid status 'invalid'"
-    And the output should contain "open in_progress closed"
+    And the output should contain "open approved in_progress blocked closed"
 
   Scenario: Status of non-existent ticket
     When I run "ticket status nonexistent open"

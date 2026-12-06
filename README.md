@@ -70,7 +70,7 @@ Commands:
   start <id>               Set status to in_progress
   close <id>               Set status to closed
   reopen <id>              Set status to open
-  status <id> <status>     Update status (open|approved|in_progress|closed)
+  status <id> <status>     Update status (open|approved|in_progress|blocked|closed)
   dep <id> <dep-id>        Add dependency (id depends on dep-id)
   dep tree [--full] <id>   Show dependency tree (--full disables dedup)
   dep cycle                Find dependency cycles in open tickets
@@ -134,10 +134,11 @@ tk help         # lists it under "Plugins"
 **Factory plugin** (`ticket-factory`, requires tmux, wt, pi):
 ```bash
 tk factory        # process 1 approved ticket
+tk factory nw-5c46  # process a specified ticket (approval not required)
 tk factory -b 3   # process up to 3 concurrently (--batch 3)
 tk factory -m sonnet -t high  # use a Pi model and thinking level
 ```
-For each approved ready ticket it starts a tmux session `factory-<id>`, creates a worktree with `wt switch --create`, and runs `pi -e npm:@dietrichgebert/ponytail -p "/implement <id>"`.
+For each approved ready ticket—or the optional explicitly specified `<id>`, which does not require approval—it starts a tmux session `factory-<id>`, creates a worktree with `wt switch --create`, and runs `pi -e npm:@dietrichgebert/ponytail -p "/implement <id>"`. It remains non-interactive and exits with Pi's status; if Pi fails, it marks the ticket `blocked`. Attach with `tmux attach -t factory-<id>` to see a heartbeat every 15 seconds while it is running.
 
 **Plugin descriptions** (shown in `tk help`):
 - Scripts: comment `# tk-plugin: description` in first 10 lines

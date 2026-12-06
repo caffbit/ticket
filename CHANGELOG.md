@@ -9,6 +9,7 @@
 - Partial ticket ID lookup now follows symlinked ticket directories
 
 ### Added
+- `blocked` status for manually marking tickets as blocked
 - `approved` status and `ready --approved` filtering; ready epics require all direct children to be closed
 - `tree <id>` displays the selected ticket's parent hierarchy
 - Automatically commit ticket changes from built-ins and successful plugins to an existing Git repository
@@ -21,6 +22,9 @@
 - CI scripts for publishing to Homebrew tap and AUR
 
 ### Plugins
+- ticket-factory 1.0.6: Support running an explicitly specified ticket ID without approval
+- ticket-factory 1.0.5: Mark the ticket `blocked` when its Pi run fails
+- ticket-factory 1.0.4: Add an elapsed-time heartbeat to factory sessions while Pi runs non-interactively
 - ticket-factory 1.0.3: Always loads the `npm:@dietrichgebert/ponytail` Pi extension
 - ticket-factory 1.0.2: Added `--model` (`-m`) and `--thinking` (`-t`) options for Pi runs
 - ticket-factory 1.0.1: Renamed the `--concurrency` (`-c`) option to `--batch` (`-b`)
