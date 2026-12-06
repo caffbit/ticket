@@ -1,16 +1,18 @@
 #!/usr/bin/env bash
 # tk-plugin: Run approved tickets concurrently in tmux sessions with wt and pi
-# tk-plugin-version: 1.0.0
+# tk-plugin-version: 1.0.3
 set -euo pipefail
 
 usage() {
     cat << 'EOF'
-Usage: tk factory [-c <N>]
+Usage: tk factory [-b <N>] [-m <MODEL>] [-t <LEVEL>]
 
 Run approved tickets concurrently in tmux sessions with wt and pi.
 
 Options:
-  -c, --concurrency <N>   Number of concurrent tickets to process (default: 1)
+  -b, --batch <N>         Number of tickets to process concurrently (default: 1)
+  -m, --model <MODEL>     Pi model to use (default: Pi's configured model)
+  -t, --thinking <LEVEL>  Pi thinking level (off|minimal|low|medium|high|xhigh|max)
   -h, --help              Show this help message
 
 Workflow:
@@ -38,18 +40,38 @@ if ! command -v pi &>/dev/null; then
     exit 1
 fi
 
-# Parse concurrency argument
-concurrency=1
+# Parse arguments
+batch=1
+model=""
+thinking=""
 
 while [[ $# -gt 0 ]]; do
     case "$1" in
-        -c|--concurrency)
+        -b|--batch)
             [[ $# -ge 2 ]] || { echo "Error: $1 requires an argument" >&2; exit 1; }
-            concurrency="$2"
+            batch="$2"
             shift 2
             ;;
-        --concurrency=*)
-            concurrency="${1#*=}"
+        --batch=*)
+            batch="${1#*=}"
+            shift
+            ;;
+        -m|--model)
+            [[ $# -ge 2 ]] || { echo "Error: $1 requires an argument" >&2; exit 1; }
+            model="$2"
+            shift 2
+            ;;
+        --model=*)
+            model="${1#*=}"
+            shift
+            ;;
+        -t|--thinking)
+            [[ $# -ge 2 ]] || { echo "Error: $1 requires an argument" >&2; exit 1; }
+            thinking="$2"
+            shift 2
+            ;;
+        --thinking=*)
+            thinking="${1#*=}"
             shift
             ;;
         -h|--help)
@@ -62,8 +84,13 @@ while [[ $# -gt 0 ]]; do
     esac
 done
 
-if ! [[ "$concurrency" =~ ^[1-9][0-9]*$ ]]; then
-    echo "Error: concurrency must be a positive integer, got '$concurrency'" >&2
+if ! [[ "$batch" =~ ^[1-9][0-9]*$ ]]; then
+    echo "Error: batch must be a positive integer, got '$batch'" >&2
+    exit 1
+fi
+
+if [[ -n "$thinking" && ! "$thinking" =~ ^(off|minimal|low|medium|high|xhigh|max)$ ]]; then
+    echo "Error: thinking must be off, minimal, low, medium, high, xhigh, or max; got '$thinking'" >&2
     exit 1
 fi
 
@@ -85,7 +112,7 @@ if [[ ${#ticket_ids[@]} -eq 0 ]]; then
 fi
 
 total_tickets=${#ticket_ids[@]}
-to_process=$(( total_tickets < concurrency ? total_tickets : concurrency ))
+to_process=$(( total_tickets < batch ? total_tickets : batch ))
 
 echo "Found $total_tickets approved ticket(s). Starting $to_process concurrent worker(s)..."
 
@@ -105,7 +132,12 @@ for (( i=0; i<to_process; i++ )); do
     tmux new-session -d -s "$session_name" -c "$repo_root"
 
     # Step 3 & 4: Execute wt to create worktree and call pi -p /implement <id>
-    cmd="wt switch --create \"$id\" -x pi -- -p \"/implement $id\""
+    pi_args=(-e 'npm:@dietrichgebert/ponytail')
+    [[ -n "$model" ]] && pi_args+=(--model "$model")
+    [[ -n "$thinking" ]] && pi_args+=(--thinking "$thinking")
+    pi_args+=(-p "/implement $id")
+    printf -v quoted_pi_args ' %q' "${pi_args[@]}"
+    cmd="wt switch --create $(printf '%q' "$id") -x pi --$quoted_pi_args"
 
     tmux send-keys -t "$session_name" "$cmd" C-m
 

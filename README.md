@@ -134,9 +134,10 @@ tk help         # lists it under "Plugins"
 **Factory plugin** (`ticket-factory`, requires tmux, wt, pi):
 ```bash
 tk factory        # process 1 approved ticket
-tk factory -c 3   # process up to 3 concurrently (--concurrency 3)
+tk factory -b 3   # process up to 3 concurrently (--batch 3)
+tk factory -m sonnet -t high  # use a Pi model and thinking level
 ```
-For each approved ready ticket it starts a tmux session `factory-<id>`, creates a worktree with `wt switch --create`, and runs `pi -p "/implement <id>"`.
+For each approved ready ticket it starts a tmux session `factory-<id>`, creates a worktree with `wt switch --create`, and runs `pi -e npm:@dietrichgebert/ponytail -p "/implement <id>"`.
 
 **Plugin descriptions** (shown in `tk help`):
 - Scripts: comment `# tk-plugin: description` in first 10 lines

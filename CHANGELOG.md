@@ -21,6 +21,9 @@
 - CI scripts for publishing to Homebrew tap and AUR
 
 ### Plugins
+- ticket-factory 1.0.3: Always loads the `npm:@dietrichgebert/ponytail` Pi extension
+- ticket-factory 1.0.2: Added `--model` (`-m`) and `--thinking` (`-t`) options for Pi runs
+- ticket-factory 1.0.1: Renamed the `--concurrency` (`-c`) option to `--batch` (`-b`)
 - ticket-factory 1.0.0: Run approved tickets in tmux sessions via wt worktrees and `pi -p /implement <id>`; optional concurrency (default 1)
 - ticket-edit 1.0.1: Fixed partial ID lookup in symlinked ticket directories and empty-match counting
 - ticket-ls 1.1.0: Added --tree parent hierarchy, creation-time sorting for flat lists, and successful empty-directory handling (also available as ticket-list)
