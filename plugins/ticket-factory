@@ -16,7 +16,7 @@ Options:
   -h, --help              Show this help message
 
 Workflow:
-  1. Retrieve approved tickets via tk-ready --approved
+  1. Retrieve approved tickets via tk ready --approved
   2. Create a tmux session for each ticket (factory-<id>)
   3. Create a git worktree using wt
   4. Run 'pi -p "/implement <id>"' non-interactively
@@ -94,9 +94,9 @@ if [[ -n "$thinking" && ! "$thinking" =~ ^(off|minimal|low|medium|high|xhigh|max
     exit 1
 fi
 
-# Step 1: tk-ready --approved (stop if unavailable or failing)
-command -v tk-ready &>/dev/null || { echo "Error: tk-ready not found in PATH" >&2; exit 1; }
-ticket_output=$(tk-ready --approved)
+# Step 1: tk ready --approved (stop if unavailable or failing)
+command -v tk ready &>/dev/null || { echo "Error: tk ready not found in PATH" >&2; exit 1; }
+ticket_output=$(tk ready --approved)
 
 if [[ -z "$ticket_output" ]]; then
     echo "No approved tickets found."
